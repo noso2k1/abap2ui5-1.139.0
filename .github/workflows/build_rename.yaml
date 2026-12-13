@@ -1,0 +1,28 @@
+name: build_rename
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      namespace:
+        description: "New name: ZMYUI5 (max. 10 characters) or a registered namespace /CA2UI5/ (max. 10 with both slashes)"
+        required: true
+        type: string
+        default: znamespace
+
+
+permissions:
+  contents: read
+
+jobs:
+  build_rename:
+    # a push builds /Z2UI5/ - in abap2UI5 itself, never in a fork
+    if: github.event_name != 'push' || github.repository == 'abap2UI5/abap2UI5'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      # a push has no inputs: /Z2UI5/ with all three variants
+      NAMESPACE: ${{ inputs.namespace || '/z2ui5/' }}
