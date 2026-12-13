@@ -11,9 +11,12 @@ on:
         type: string
         default: znamespace
 
-
 permissions:
   contents: read
+
+concurrency:
+  group: build_rename-${{ inputs.namespace || '/z2ui5/' }}
+  cancel-in-progress: false
 
 jobs:
   build_rename:
@@ -26,3 +29,100 @@ jobs:
     env:
       # a push has no inputs: /Z2UI5/ with all three variants
       NAMESPACE: ${{ inputs.namespace || '/z2ui5/' }}
+
+    steps:
+    # validate the input and derive the object name prefix and the branch
+    # name before building. A customer name ZMYUI5 takes the place of z2ui5
+    # (prefix zmyui5_), a namespace /CA2UI5/ the place of z2ui5_ (prefix
+    # /ca2ui5/) - both at most 10 characters, which keeps a 25-character
+    # object name within the 30-character limit (rename.jsonc)
+    - name: Derive prefix and branch name
+      run: |
+        ns=$(printf '%s' "$NAMESPACE" | tr '[:upper:]' '[:lower:]')
+        if printf '%s' "$ns" | grep -Eq '^[a-z][a-z0-9_]{0,9}$'; then
+          if [ "$ns" = "z2ui5" ]; then
+            echo "::error::Name '$NAMESPACE' is the original name - nothing to rename"
+            exit 1
+          fi
+          # the "_" is appended below; a name that already ends in one would
+          # become a "__" prefix, which tools/bsp_rename (deriveBackend) reads
+          # as the name WITH its separator and so never finds
+          case "$ns" in
+            *_)
+              echo "::error::Name '$NAMESPACE' ends in '_' - give the name without it (ZMYUI5, not ZMYUI5_); the '_' is added"
+              exit 1
+              ;;
+          esac
+          prefix="${ns}_"
+          name="$ns"
+        elif printf '%s' "$ns" | grep -Eq '^/[a-z0-9][a-z0-9_]{0,7}/$'; then
+          prefix="$ns"
+          name=$(printf '%s' "$ns" | tr -d '/')
+        else
+          echo "::error::Invalid name '$NAMESPACE' (a customer name: letter + letters/digits/underscore, max. 10 characters, e.g. ZMYUI5 - or a namespace with both slashes, max. 10 characters, e.g. /CA2UI5/)"
+          exit 1
+        fi
+        # /Z2UI5/ has the branch names every abap2UI5 repository uses for it
+        if [ "$ns" = "/z2ui5/" ]; then
+          branch="standard-#z2ui5#""
+        else
+          branch="rename_$name""
+        fi
+        {
+          echo "PREFIX=$prefix"
+          echo "BRANCH=$branch"
+        } >> "$GITHUB_ENV"
+        echo "Renaming z2ui5_ to $prefix, building branch: $branch"
+
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: ./.github/workflows/actions/setup
+      with:
+        # the pinned abaplint dependencies: the rename resolves against the
+        # released APIs, the lint of the renamed src/03 against open-abap-core
+        deps: "true"
+
+    # the chosen prefix in the rename config, and the abaplint rename; it
+    # writes the renamed sources to .github/abaplint/output/src - from a run
+    # config at the root, which is what keeps them there from
+    # @abaplint/cli 2.120.122 on (rename-run.mjs has why)
+    - name: Rename to ${{ env.NAMESPACE }}
+      run: abaplint --rename
+
+    # branch content: the renamed src tree plus the abapGit descriptor
+    # (version constant turned to the renamed interface), the license and the
+    # third-party notices (the renamed tree still carries ajson and S-RTTI)
+    - name: Assemble branch content
+      run: |
+        src=.github/abaplint/output/src
+        if [ ! -d "$src" ]; then
+          echo "::error::no renamed src folder found under .github/abaplint/output"
+          exit 1
+        fi
+        out=".github/out/$BRANCH"
+        rm -rf "$out"
+        mkdir -p "$out"
+        cp -r "$src" "$out/src"
+        cp LICENSE LICENSES-THIRD-PARTY.txt "$out/"
+        prefix_upper=$(printf '%s' "$PREFIX" | tr '[:lower:]' '[:upper:]')
+        sed "s|Z2UI5_IF_APP|${prefix_upper}IF_APP|" .abapgit.xml > "$out/.abapgit.xml"
+
+    - name: Push renamed branches
+      run: |
+        git config user.name 'github-actions[bot]'
+        git config user.email 'github-actions[bot]@users.noreply.github.com'
+        for b in "$BRANCH"; do
+          [ -d ".github/out/$b" ] || continue
+          git fetch origin "$b" --depth 1 2>/dev/null || true
+          parent=$(git rev-parse -q --verify "refs/remotes/origin/$b" || true)
+          index="$RUNNER_TEMP/index-$b"
+          rm -f "$index"
+          (cd ".github/out/$b" && GIT_DIR="$GITHUB_WORKSPACE/.git" GIT_WORK_TREE=. GIT_INDEX_FILE="$index" git add -A)
+          tree=$(GIT_INDEX_FILE="$index" git write-tree)
+          if [ -n "$parent" ] && [ "$(git rev-parse "$parent^{tree}")" = "$tree" ]; then
+            echo "$b: no changes"
+            continue
+          fi
+          commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -p "$GITHUB_SHA" -m "build: $b from $GITHUB_SHA")
+          git push origin "$commit:refs/heads/$b"
+          echo "$b: pushed $commit"
+        done
