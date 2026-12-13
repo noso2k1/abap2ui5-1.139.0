@@ -14,7 +14,7 @@
       {
         "type": "CLAS|INTF|TABL",
         "oldName": "z2ui5_(.*)",
-        "newName": "zabap2ui5_$1"
+        "newName": "zui5_139_$1"
       }
     ]
   },

@@ -10,6 +10,16 @@
       "files": "/src/**/*.*"
     }
   ],
+ "rename": {
+    "output": "output",
+    "patterns": [
+      {
+        "type": "CLAS|INTF|TABL",
+        "oldName": "z2ui5_(.*)",
+        "newName": "zui5_139_$1"
+      }
+    ]
+  },
   "syntax": {
     "version": "v750",
     "errorNamespace": "."
