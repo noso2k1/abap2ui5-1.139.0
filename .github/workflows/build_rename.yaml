@@ -98,7 +98,7 @@ jobs:
     # config at the root, which is what keeps them there from
     # @abaplint/cli 2.120.122 on (rename-run.mjs has why)
     - name: Rename to ${{ env.NAMESPACE }}
-      run: abaplint --rename
+      run: npx abaplint --rename
 
     # branch content: the renamed src tree plus the abapGit descriptor
     # (version constant turned to the renamed interface), the license and the
