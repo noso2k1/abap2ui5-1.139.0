@@ -89,34 +89,9 @@ jobs:
           package-lock.json
           app/package-lock.json
 
-    - if: inputs.npm-ci == 'true' || inputs.deps == 'true'
+    - name: Install dependencies
       shell: bash
       run: npm ci
-
-    - if: inputs.app-npm-ci == 'true'
-      shell: bash
-      run: npm --prefix app ci
-
-    # The three dependencies are pinned by sha IN fetch-deps.mjs, so the file
-    # that names them is the cache key: it changes exactly when a pin is
-    # bumped. Without this every job that lints or downports re-clones all
-    # three, which is four jobs and twelve clones on an ordinary pull request.
-    # fetch-deps.mjs still runs on a hit - it is a ~50ms no-op when the
-    # checkout is already at the pinned sha, and it is what repairs a partial
-    # restore.
-    - if: inputs.deps == 'true'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: node/deps
-        key: abap-deps-${{ runner.os }}-${{ hashFiles('node/setup/fetch-deps.mjs') }}
-
-    - if: inputs.deps == 'true'
-      shell: bash
-      run: npm run deps
-
-        # the pinned abaplint dependencies: the rename resolves against the
-        # released APIs, the lint of the renamed src/03 against open-abap-core
-        ######deps: "true"
 
     # the chosen prefix in the rename config, and the abaplint rename; it
     # writes the renamed sources to .github/abaplint/output/src - from a run
