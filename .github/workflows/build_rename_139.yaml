@@ -9,7 +9,7 @@ on:
         description: "New name: ZMYUI5 (max. 10 characters) or a registered namespace /CA2UI5/ (max. 10 with both slashes)"
         required: true
         type: string
-        default: znamespace
+        default: zui5_139
 
 permissions:
   contents: read
