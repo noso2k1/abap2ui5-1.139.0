@@ -75,11 +75,48 @@ jobs:
         echo "Renaming z2ui5_ to $prefix, building branch: $branch"
 
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    - uses: ./.github/workflows/actions/setup
+    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
       with:
+        node-version: '26'
+        cache: ${{ inputs.cache == 'true' && 'npm' || '' }}
+        # BOTH lockfiles. `cache: npm` keys on the root package-lock.json
+        # alone, and three workflows (UI5_2X, check_app2abap, autofix) also run
+        # `npm --prefix app ci` over a 449 KB app/package-lock.json holding
+        # @ui5/cli, ui5-linter, prettier and eslint. Keyed on the root lock
+        # only, an app-lock bump reused a stale cache and a root-lock bump
+        # threw the app install away with it - wrong in both directions.
+        cache-dependency-path: |
+          package-lock.json
+          app/package-lock.json
+
+    - if: inputs.npm-ci == 'true' || inputs.deps == 'true'
+      shell: bash
+      run: npm ci
+
+    - if: inputs.app-npm-ci == 'true'
+      shell: bash
+      run: npm --prefix app ci
+
+    # The three dependencies are pinned by sha IN fetch-deps.mjs, so the file
+    # that names them is the cache key: it changes exactly when a pin is
+    # bumped. Without this every job that lints or downports re-clones all
+    # three, which is four jobs and twelve clones on an ordinary pull request.
+    # fetch-deps.mjs still runs on a hit - it is a ~50ms no-op when the
+    # checkout is already at the pinned sha, and it is what repairs a partial
+    # restore.
+    - if: inputs.deps == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: node/deps
+        key: abap-deps-${{ runner.os }}-${{ hashFiles('node/setup/fetch-deps.mjs') }}
+
+    - if: inputs.deps == 'true'
+      shell: bash
+      run: npm run deps
+
         # the pinned abaplint dependencies: the rename resolves against the
         # released APIs, the lint of the renamed src/03 against open-abap-core
-        deps: "true"
+        ######deps: "true"
 
     # the chosen prefix in the rename config, and the abaplint rename; it
     # writes the renamed sources to .github/abaplint/output/src - from a run
