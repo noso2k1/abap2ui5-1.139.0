@@ -29,56 +29,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # 4. Run ABAPLint rename
+      # 4. Run ABAPLint rename (renamed files in "output" folder)
       - name: Run Rename with ABAPLint
         run: npx abaplint --rename
 
-      # 5. Replace repository contents
-      - name: Replace branch contents
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          echo "=== Locate renamed files ==="
-
-          NESTED_PATH="output/${GITHUB_WORKSPACE#/}"
-
-          if [ ! -d "$NESTED_PATH" ]; then
-            echo "ERROR: Renamed output not found"
-            exit 1
-          fi
-
-          # Save renamed files outside repository
-          TEMP_DIR=$(mktemp -d)
-
-          cp -a "$NESTED_PATH/." "$TEMP_DIR/"
-
-          # Verify generated files exist
-          if [ -z "$(find "$TEMP_DIR" -type f -print -quit)" ]; then
-            echo "ERROR: No generated files found"
-            exit 1
-          fi
-
-          echo "=== Remove existing repository contents ==="
-
-          # Remove everything except .git
-          find . -mindepth 1 -maxdepth 1 \
-            ! -name '.git' \
-            -exec rm -rf -- {} +
-
-          echo "=== Copy renamed files into repository ==="
-
-          cp -a "$TEMP_DIR/." .
-
-          rm -rf "$TEMP_DIR"
-
-          echo "=== Final repository contents ==="
-          ls -la
-
-          echo "=== Git status ==="
-          git status --short
-
-      # 6. Commit and push replacement
+      # 5. Commit and push replacement
       - name: Commit and push changes
         shell: bash
         run: |
@@ -88,6 +43,6 @@ jobs:
           git add -A -f
 
           git commit --allow-empty \
-            -m "chore: replace branch with renamed ABAP sources"
+            -m "chore: renamed ABAP sources"
 
-          git push origin HEAD:zui5_139
+          git push origin HEAD:main
