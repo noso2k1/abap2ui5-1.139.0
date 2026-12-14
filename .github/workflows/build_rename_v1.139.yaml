@@ -35,30 +35,29 @@ jobs:
       - name: Run ABAPLint Rename
         run: npx abaplint --rename
 
-      # 5. Check what ABAPLint changed
-      - name: Inspect ABAPLint changes
+      # 5. Inspect generated files
+      - name: Inspect renamed files
         run: |
+          echo "=== Generated files ==="
+          ls -la output/
+
+          echo "=== ABAP files ==="
+          find output/ -type f | head -50
+
           echo "=== Git status ==="
-          git status
+          git status --ignored --short
 
-          echo "=== Modified files ==="
-          git diff --name-status
-
-          echo "=== Untracked files ==="
-          git ls-files --others --exclude-standard
-
-          echo "=== Change statistics ==="
-          git diff --stat
-
-          echo "=== Detailed changes ==="
-          git diff
-
-      # 6. Commit and push changes
+      # 6. Commit and push renamed files
       - name: Commit and push changes
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add -A
+          # Force-add generated files even if ignored
+          git add -f output/
+
+          # Commit even if nothing changed
           git commit --allow-empty -m "chore: apply abaplint rename"
+
+          # Push to target branch
           git push origin HEAD:zui5_139
