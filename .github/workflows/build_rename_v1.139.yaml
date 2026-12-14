@@ -1,4 +1,4 @@
-name: ABAPLint Rename
+name: abap2ui5 Rename for version 1.139
 
 on:
   workflow_dispatch:
@@ -8,17 +8,15 @@ permissions:
 
 jobs:
   abaplint-rename:
-    name: Run ABAPLint Rename
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout the target branch
+      # 1. Checkout target branch
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           ref: zui5_139
           fetch-depth: 0
-          persist-credentials: true
 
       # 2. Install Node.js
       - name: Setup Node.js
@@ -27,37 +25,69 @@ jobs:
           node-version: '22'
           cache: npm
 
-      # 3. Install dependencies from package.json
+      # 3. Install dependencies
       - name: Install dependencies
         run: npm ci
 
       # 4. Run ABAPLint rename
-      - name: Run ABAPLint Rename
+      - name: Run Rename with ABAPLint
         run: npx abaplint --rename
 
-      # 5. Inspect generated files
-      - name: Inspect renamed files
+      # 5. Replace repository contents
+      - name: Replace branch contents
+        shell: bash
         run: |
-          echo "=== Generated files ==="
-          ls -la output/
+          set -euo pipefail
 
-          echo "=== ABAP files ==="
-          find output/ -type f | head -50
+          echo "=== Locate renamed files ==="
+
+          NESTED_PATH="output/${GITHUB_WORKSPACE#/}"
+
+          if [ ! -d "$NESTED_PATH" ]; then
+            echo "ERROR: Renamed output not found"
+            exit 1
+          fi
+
+          # Save renamed files outside repository
+          TEMP_DIR=$(mktemp -d)
+
+          cp -a "$NESTED_PATH/." "$TEMP_DIR/"
+
+          # Verify generated files exist
+          if [ -z "$(find "$TEMP_DIR" -type f -print -quit)" ]; then
+            echo "ERROR: No generated files found"
+            exit 1
+          fi
+
+          echo "=== Remove existing repository contents ==="
+
+          # Remove everything except .git
+          find . -mindepth 1 -maxdepth 1 \
+            ! -name '.git' \
+            -exec rm -rf -- {} +
+
+          echo "=== Copy renamed files into repository ==="
+
+          cp -a "$TEMP_DIR/." .
+
+          rm -rf "$TEMP_DIR"
+
+          echo "=== Final repository contents ==="
+          ls -la
 
           echo "=== Git status ==="
-          git status --ignored --short
+          git status --short
 
-      # 6. Commit and push renamed files
+      # 6. Commit and push replacement
       - name: Commit and push changes
+        shell: bash
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          # Force-add generated files even if ignored
-          git add -f output/
+          git add -A -f
 
-          # Commit even if nothing changed
-          git commit --allow-empty -m "chore: apply abaplint rename"
+          git commit --allow-empty \
+            -m "chore: replace branch with renamed ABAP sources"
 
-          # Push to target branch
           git push origin HEAD:zui5_139
