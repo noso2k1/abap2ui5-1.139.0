@@ -35,19 +35,30 @@ jobs:
       - name: Run ABAPLint Rename
         run: npx abaplint --rename
 
-      # 5. Commit and push modified files
+      # 5. Check what ABAPLint changed
+      - name: Inspect ABAPLint changes
+        run: |
+          echo "=== Git status ==="
+          git status
+
+          echo "=== Modified files ==="
+          git diff --name-status
+
+          echo "=== Untracked files ==="
+          git ls-files --others --exclude-standard
+
+          echo "=== Change statistics ==="
+          git diff --stat
+
+          echo "=== Detailed changes ==="
+          git diff
+
+      # 6. Commit and push changes
       - name: Commit and push changes
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email \
-            "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add -A
-
-          if git diff --cached --quiet; then
-            echo "No changes detected."
-            exit 0
-          fi
-
-          git commit -m "chore: apply abaplint rename"
+          git commit --allow-empty -m "chore: apply abaplint rename"
           git push origin HEAD:zui5_139
