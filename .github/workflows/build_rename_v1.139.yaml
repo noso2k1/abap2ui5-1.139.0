@@ -6,16 +6,21 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: abaplint-rename-main
+  cancel-in-progress: false
+
 jobs:
   abaplint-rename:
+    name: Run ABAPLint Rename
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout target branch
+      # 1. Checkout main branch
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: zui5_139
+          ref: main
           fetch-depth: 0
 
       # 2. Install Node.js
@@ -29,20 +34,34 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # 4. Run ABAPLint rename (renamed files in "output" folder)
-      - name: Run Rename with ABAPLint
+      # 4. Run ABAPLint rename
+      - name: Run ABAPLint Rename
         run: npx abaplint --rename
 
-      # 5. Commit and push replacement
+      # 5. Inspect generated files
+      - name: Inspect renamed files
+        shell: bash
+        run: |
+          echo "=== Generated files ==="
+          find output/ -type f | head -50
+
+          echo "=== Git status ==="
+          git status --short
+
+      # 6. Commit and push changes
       - name: Commit and push changes
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add -A -f
+          git add -A output/
 
-          git commit --allow-empty \
-            -m "chore: renamed ABAP sources"
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
 
+          git commit -m "chore: apply abaplint rename"
           git push origin HEAD:main
